@@ -52,6 +52,8 @@ import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.playback.PlaybackSettings
 import org.oxycblt.auxio.playback.persist.PersistenceRepository
 import org.oxycblt.auxio.playback.replaygain.ReplayGainAudioProcessor
+import org.oxycblt.auxio.playback.smart.ListenStats
+import org.oxycblt.auxio.playback.smart.SmartShuffle
 import org.oxycblt.auxio.playback.state.DeferredPlayback
 import org.oxycblt.auxio.playback.state.PlaybackCommand
 import org.oxycblt.auxio.playback.state.PlaybackStateHolder
@@ -90,6 +92,24 @@ class ExoPlaybackStateHolder(
 
     var sessionOngoing = false
         private set
+
+    // ---- Smart shuffle ----
+    private val listenStats = ListenStats.get(context)
+    /** Last song that was listened to properly; transitions are learned from it. */
+    private var lastEnjoyed: Song? = null
+    /** Manual queue edits (play next, add, move, remove) since the last shuffle. */
+    private var queueEdited = false
+
+    /** A shuffle order for [songs], smart if enabled and ready, otherwise random. */
+    private fun shuffleOrderFor(songs: List<Song>, startIndex: Int): BetterShuffleOrder {
+        queueEdited = false
+        if (playbackSettings.smartShuffle) {
+            SmartShuffle.order(songs, startIndex, listenStats)?.let {
+                return BetterShuffleOrder(it)
+            }
+        }
+        return BetterShuffleOrder(songs.size, startIndex)
+    }
 
     fun attach() {
         playbackManager.registerStateHolder(this)
@@ -254,7 +274,7 @@ class ExoPlaybackStateHolder(
                 ?.let { command.queue.indexOf(it) }
                 .also { check(it != -1) { "Start song not in queue" } }
         if (command.shuffled) {
-            player.setShuffleOrder(BetterShuffleOrder(command.queue.size, startIndex ?: -1))
+            player.setShuffleOrder(shuffleOrderFor(command.queue, startIndex ?: -1))
         }
         val target = startIndex ?: player.currentTimeline.getFirstWindowIndex(command.shuffled)
         player.seekTo(target, C.TIME_UNSET)
@@ -268,8 +288,13 @@ class ExoPlaybackStateHolder(
         player.setShuffleModeEnabled(shuffled)
         if (player.shuffleModeEnabled) {
             // Have to manually refresh the shuffle seed and anchor it to the new current songs
+            val songs = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).song }
             player.setShuffleOrder(
-                BetterShuffleOrder(player.mediaItemCount, player.currentMediaItemIndex)
+                if (songs.size == player.mediaItemCount) {
+                    shuffleOrderFor(songs, player.currentMediaItemIndex)
+                } else {
+                    BetterShuffleOrder(player.mediaItemCount, player.currentMediaItemIndex)
+                }
             )
         }
         playbackManager.ack(this, StateAck.QueueReordered)
@@ -331,6 +356,7 @@ class ExoPlaybackStateHolder(
     }
 
     override fun playNext(songs: List<Song>, ack: StateAck.PlayNext) {
+        queueEdited = true
         val currTimeline = player.currentTimeline
         val nextIndex =
             if (currTimeline.isEmpty) {
@@ -353,12 +379,14 @@ class ExoPlaybackStateHolder(
     }
 
     override fun addToQueue(songs: List<Song>, ack: StateAck.AddToQueue) {
+        queueEdited = true
         player.addMediaItems(songs.map { it.buildMediaItem() })
         playbackManager.ack(this, ack)
         deferSave()
     }
 
     override fun move(from: Int, to: Int, ack: StateAck.Move) {
+        queueEdited = true
         val indices = player.unscrambleQueueIndices()
         if (indices.isEmpty()) {
             return
@@ -383,6 +411,7 @@ class ExoPlaybackStateHolder(
     }
 
     override fun remove(at: Int, ack: StateAck.Remove) {
+        queueEdited = true
         val indices = player.unscrambleQueueIndices()
         if (indices.isEmpty()) {
             return
@@ -502,6 +531,80 @@ class ExoPlaybackStateHolder(
             playbackManager.ack(this, StateAck.IndexMoved)
             deferSave()
         }
+    }
+
+    /**
+     * Smart shuffle learning. Fires when playback leaves a song, either because it ended
+     * (AUTO_TRANSITION) or because the user moved on (SEEK). Most of it heard = a play; left
+     * early = a skip, which also re-plans the upcoming songs.
+     */
+    override fun onPositionDiscontinuity(
+        oldPosition: Player.PositionInfo,
+        newPosition: Player.PositionInfo,
+        reason: Int,
+    ) {
+        super.onPositionDiscontinuity(oldPosition, newPosition, reason)
+        val oldIndex = oldPosition.mediaItemIndex
+        val newIndex = newPosition.mediaItemIndex
+        if (oldIndex == newIndex) return // seek within a song, or repeat-one
+        val auto = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+        val manual = reason == Player.DISCONTINUITY_REASON_SEEK
+        if (!auto && !manual) return
+        val left = oldPosition.mediaItem?.song ?: return
+
+        if (manual) {
+            // Going back to the previous song says nothing about the one we left.
+            val previous =
+                player.currentTimeline.getPreviousWindowIndex(
+                    oldIndex,
+                    Player.REPEAT_MODE_OFF,
+                    player.shuffleModeEnabled,
+                )
+            if (newIndex == previous) return
+        }
+
+        val heard =
+            if (auto) 1.0
+            else oldPosition.positionMs.toDouble() / left.durationMs.coerceAtLeast(1)
+        val uid = left.uid.toString()
+        when {
+            heard >= 0.6 -> {
+                listenStats.recordPlay(uid)
+                lastEnjoyed?.let { listenStats.recordTransition(it.uid.toString(), uid, true) }
+                lastEnjoyed = left
+            }
+            heard < 0.35 -> {
+                listenStats.recordSkip(uid)
+                lastEnjoyed?.let { listenStats.recordTransition(it.uid.toString(), uid, false) }
+                SmartShuffle.noteSkippedArtists(left)
+                replanAfterSkip()
+            }
+        }
+    }
+
+    /** After a skip, keep what was already heard and pick the rest again from the new song. */
+    private fun replanAfterSkip() {
+        if (!player.shuffleModeEnabled || queueEdited || !playbackSettings.smartShuffle) return
+        if (!listenStats.loaded) return
+        val count = player.mediaItemCount
+        if (count < 3) return
+        val songs = (0 until count).mapNotNull { player.getMediaItemAt(it).song }
+        if (songs.size != count) return
+
+        val timeline = player.currentTimeline
+        val heard = ArrayList<Int>()
+        var i = player.currentMediaItemIndex
+        while (i != C.INDEX_UNSET && heard.size <= count) {
+            heard.add(i)
+            i = timeline.getPreviousWindowIndex(i, Player.REPEAT_MODE_OFF, true)
+        }
+        heard.reverse()
+
+        player.setShuffleOrder(
+            BetterShuffleOrder(SmartShuffle.plan(songs, heard.toIntArray(), listenStats))
+        )
+        playbackManager.ack(this, StateAck.QueueReordered)
+        deferSave()
     }
 
     override fun onEvents(player: Player, events: Player.Events) {

@@ -52,6 +52,8 @@ interface PlaybackSettings : Settings<PlaybackSettings.Listener> {
     val inParentPlaybackMode: PlaySong?
     /** Whether to keep shuffle on when playing a new Song. */
     val keepShuffle: Boolean
+    /** Whether shuffle picks each next song to fit the last one and your taste. */
+    val smartShuffle: Boolean
     /** Whether to rewind when the skip previous button is pressed before skipping back. */
     val rewindWithPrev: Boolean
     /** Whether a song should pause after every repeat. */
@@ -124,6 +126,9 @@ class PlaybackSettingsImpl @Inject constructor(@ApplicationContext context: Cont
 
     override val keepShuffle: Boolean
         get() = sharedPreferences.getBoolean(getString(R.string.set_key_keep_shuffle), true)
+
+    override val smartShuffle: Boolean
+        get() = sharedPreferences.getBoolean(getString(R.string.set_key_smart_shuffle), true)
 
     override val rewindWithPrev: Boolean
         get() = sharedPreferences.getBoolean(getString(R.string.set_key_rewind_prev), true)

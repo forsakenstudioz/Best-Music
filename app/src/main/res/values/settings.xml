@@ -38,6 +38,7 @@
     <string name="set_key_play_in_list_with" translatable="false">auxio_play_in_list_with</string>
     <string name="set_key_play_in_parent_with" translatable="false">auxio_play_in_parent_with</string>
     <string name="set_key_keep_shuffle" translatable="false">KEY_KEEP_SHUFFLE</string>
+    <string name="set_key_smart_shuffle" translatable="false">KEY_SMART_SHUFFLE</string>
     <string name="set_key_rewind_prev" translatable="false">KEY_PREV_REWIND</string>
     <string name="set_key_repeat_pause" translatable="false">KEY_LOOP_PAUSE</string>
     <string name="set_key_remember_pause" translatable="false">auxio_remember_pause</string>
