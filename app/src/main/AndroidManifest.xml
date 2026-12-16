@@ -21,6 +21,9 @@
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
 
+    <!-- Pulse Rooms: phones on the same Wi-Fi talk to each other directly -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <queries />
 
     <application
@@ -35,6 +38,7 @@
         android:theme="@style/Theme.Auxio.App"
         android:appCategory="audio"
         android:enableOnBackInvokedCallback="true"
+        android:usesCleartextTraffic="true"
         tools:ignore="UnusedAttribute">
 
         <meta-data android:name="com.google.android.gms.car.application"
@@ -88,6 +92,17 @@
         <!--
         Service handling music playback, system components, and state saving.
         -->
+        <!-- Pulse Rooms -->
+        <activity
+            android:name=".rooms.RoomActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <service
+            android:name=".rooms.RoomService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <service
             android:name=".AuxioService"
             android:foregroundServiceType="mediaPlayback"

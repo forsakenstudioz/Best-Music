@@ -19,7 +19,7 @@ It never picks strictly "the best" song, so shuffle stays fresh.
 
 **What counts as what:** hearing 60% or more of a song (or to the end) is a play. Leaving before 35% is a skip. Going back to the previous song doesn't count either way.
 
-**Privacy:** everything Smart shuffle learns stays in a small database on your phone (`smart_shuffle.db`). Pulse has no online features.
+**Privacy:** everything Smart shuffle learns stays in a small database on your phone (`smart_shuffle.db`). It is never sent anywhere.
 
 **When it holds back:** if you edit the queue yourself (play next, add, move, remove), a skip won't reshuffle your edits. Very large libraries plan the next 150 songs carefully and the rest at random, so starting a shuffle stays instant.
 
@@ -29,6 +29,24 @@ Code: [`playback/smart/`](app/src/main/java/org/oxycblt/auxio/playback/smart), w
 
 - Analysing how each song sounds (tempo, energy, loudness) for smoother transitions
 - A button to reset what Smart shuffle has learned
+
+## Rooms: listen together on the same Wi-Fi
+
+Tap the **Rooms** button at the top of the home screen. One phone creates a room and gets a 4-digit PIN. Friends on the same Wi-Fi see it under "Rooms on this Wi-Fi" (or type its address) and join with the PIN.
+
+- Everyone hears the same song at the same time. Each phone plays it and keeps itself in step with the host.
+- Anyone can add songs from **their own** library. Other phones stream the song from that phone while it plays. Nothing is copied or saved.
+- The host decides what each person may do: play/pause, skip, add songs, arrange the queue. New people can only add songs at first. The host can also remove people.
+- The ♡ button saves a song's title and artist to **Saved songs**, so you can find it later. It doesn't download anything.
+- The host's phone needs to stay on Wi-Fi. If the host leaves, the room ends.
+
+Everything goes directly between the phones on your Wi-Fi. There's no server and no account.
+
+Code: [`rooms/`](app/src/main/java/org/oxycblt/auxio/rooms).
+
+### Planned
+
+- Rooms over the internet, joined with a shareable link
 
 ## Building
 

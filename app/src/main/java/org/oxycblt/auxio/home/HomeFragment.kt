@@ -187,6 +187,16 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
         }
 
         return when (item.itemId) {
+            // Pulse: listen together
+            R.id.action_rooms -> {
+                startActivity(
+                    android.content.Intent(
+                        requireContext(),
+                        org.oxycblt.auxio.rooms.RoomActivity::class.java,
+                    )
+                )
+                true
+            }
             // Handle main actions (Search, Settings, About)
             R.id.action_search -> {
                 L.d("Navigating to search")
