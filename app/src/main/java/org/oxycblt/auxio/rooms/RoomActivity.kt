@@ -110,6 +110,8 @@ class RoomActivity : AppCompatActivity() {
         )
         binding.roomCreate.setOnClickListener { createDialog() }
         binding.roomJoinAddress.setOnClickListener { addressDialog() }
+        binding.roomJoinCode.setOnClickListener { codeDialog(null) }
+        binding.roomShare.setOnClickListener { shareInvite() }
         binding.roomSaved.setOnClickListener { savedDialog() }
 
         binding.roomPlay.setOnClickListener { ifAllowed({ it.play }) { RoomSession.togglePlay() } }
@@ -138,6 +140,41 @@ class RoomActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { RoomSession.ui.collect(::render) }
         }
+        if (savedInstanceState == null) handleInvite(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleInvite(intent)
+    }
+
+    /** Opened from an invite link: offer to join that room. */
+    private fun handleInvite(intent: android.content.Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "pulse") return
+        val code = RoomSignal.parse(data.toString()) ?: return
+        if (RoomSession.active) return
+        binding.root.post { codeDialog(code) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Opened straight from an invite link, the library may not be loaded yet: start the
+        // music service the same way the main screen does, which loads it.
+        if (musicRepository.library == null) {
+            try {
+                startService(
+                    android.content.Intent(this, org.oxycblt.auxio.AuxioService::class.java)
+                        .setAction(org.oxycblt.auxio.AuxioService.ACTION_START)
+                        .putExtra(
+                            org.oxycblt.auxio.AuxioService.INTENT_KEY_START_ID,
+                            org.oxycblt.auxio.IntegerTable.START_ID_ACTIVITY,
+                        )
+                )
+            } catch (e: Exception) {
+                // background start refused; the main screen will load it next time
+            }
+        }
     }
 
     override fun onStart() {
@@ -164,6 +201,7 @@ class RoomActivity : AppCompatActivity() {
                 inRoom = null
                 binding.roomToolbar.title = ui.label
                 binding.roomInfo.setText(R.string.lng_room_connecting)
+                binding.roomShare.visibility = View.GONE
                 binding.roomNowTitle.setText(R.string.lng_room_connecting)
                 binding.roomNowArtist.text = ""
                 binding.roomNowOwner.text = ""
@@ -204,9 +242,21 @@ class RoomActivity : AppCompatActivity() {
         val st = ui.state
         binding.roomToolbar.title = st.roomName
         setMenu(if (ui.isHost) R.string.lbl_room_end else R.string.lbl_room_leave)
+        val hostName = st.member(HOST_ID)?.name ?: "?"
+        val lanInfo = getString(R.string.lng_room_host_info, ui.pin, ui.address ?: "?")
         binding.roomInfo.text =
-            if (ui.isHost) getString(R.string.lng_room_host_info, ui.pin, ui.address ?: "?")
-            else getString(R.string.lng_room_member_info, st.member(HOST_ID)?.name ?: "?")
+            when {
+                ui.isHost && ui.code != null ->
+                    lanInfo + "\n" +
+                        if (ui.online) getString(R.string.lng_room_online_ready, ui.code)
+                        else getString(R.string.lng_room_online_waiting)
+                ui.isHost -> lanInfo
+                ui.remote -> getString(R.string.lng_room_member_info_online, hostName)
+                else -> getString(R.string.lng_room_member_info, hostName)
+            }
+        binding.roomShare.visibility =
+            if (ui.isHost && ui.code != null) View.VISIBLE else View.GONE
+        binding.roomShare.isEnabled = ui.online
 
         val cur = st.current
         if (cur == null) {
@@ -327,12 +377,33 @@ class RoomActivity : AppCompatActivity() {
     private fun createDialog() {
         val name = myName() ?: return
         val (layout, field) = textField(getString(R.string.lbl_room_name), "$name's room")
+        val online =
+            com.google.android.material.materialswitch.MaterialSwitch(this).apply {
+                setText(R.string.lbl_room_online)
+                isChecked = prefs.getBoolean("online", false)
+                setPadding(0, dp(12), 0, 0)
+            }
+        val onlineDesc =
+            TextView(this).apply {
+                setText(R.string.lng_room_online_desc)
+                setTextAppearance(
+                    com.google.android.material.R.style.TextAppearance_Material3_BodySmall
+                )
+            }
+        val box =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(layout)
+                addView(online)
+                addView(onlineDesc)
+            }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.lbl_room_create)
-            .setView(padded(layout))
+            .setView(padded(box))
             .setPositiveButton(R.string.lbl_room_create) { _, _ ->
                 val roomName = field.text?.toString()?.trim().orEmpty().ifEmpty { "$name's room" }
-                RoomSession.create(this, roomName, name)
+                prefs.edit().putBoolean("online", online.isChecked).apply()
+                RoomSession.create(this, roomName, name, online.isChecked)
             }
             .setNegativeButton(R.string.lbl_cancel, null)
             .show()
@@ -381,6 +452,43 @@ class RoomActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.lbl_cancel, null)
             .show()
+    }
+
+    private fun codeDialog(prefill: String?) {
+        val name = myName() ?: return
+        val (layout, field) =
+            textField(
+                getString(R.string.lbl_room_code),
+                prefill.orEmpty(),
+                InputType.TYPE_CLASS_TEXT or
+                    InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
+                    InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.lbl_room_join_code)
+            .setView(padded(layout))
+            .setPositiveButton(R.string.lbl_room_join) { _, _ ->
+                val code = RoomSignal.parse(field.text?.toString().orEmpty())
+                if (code == null) toast(getString(R.string.lng_room_bad_code))
+                else RoomSession.joinOnline(this, code, name)
+            }
+            .setNegativeButton(R.string.lbl_cancel, null)
+            .show()
+    }
+
+    private fun shareInvite() {
+        val ui = inRoom ?: return
+        val code = ui.code ?: return
+        val text =
+            getString(R.string.lng_room_invite, ui.state.roomName, code, RoomSignal.link(code))
+        val send =
+            android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(android.content.Intent.EXTRA_TEXT, text)
+            }
+        startActivity(
+            android.content.Intent.createChooser(send, getString(R.string.lbl_room_share))
+        )
     }
 
     private fun savedDialog() {

@@ -261,7 +261,7 @@
     <string name="set_keep_shuffle_desc">Keep shuffle on when playing a new song</string>
     <!-- Pulse: Rooms -->
     <string name="lbl_rooms">Rooms</string>
-    <string name="lng_rooms_intro">Listen together with friends on the same Wi-Fi. Everyone hears the same song at the same time, and people can add songs from their own phone.</string>
+    <string name="lng_rooms_intro">Listen together with friends, on the same Wi-Fi or over the internet with an invite code. Everyone hears the same song at the same time, and people can add songs from their own phone.</string>
     <string name="lbl_room_your_name">Your name</string>
     <string name="lbl_room_create">Create a room</string>
     <string name="lbl_room_nearby">Rooms on this Wi-Fi</string>
@@ -281,6 +281,18 @@
     <string name="lng_room_queue_empty">Nothing playing. Add some songs!</string>
     <string name="lng_room_host_info">You\'re hosting · PIN %1$s · %2$s</string>
     <string name="lng_room_member_info">Hosted by %s</string>
+    <!-- Internet rooms -->
+    <string name="lbl_room_online">Let people join over the internet</string>
+    <string name="lng_room_online_desc">Friends anywhere can join with an invite code. The code is the key: only share it with people you want in the room.</string>
+    <string name="lbl_room_join_code">Join with invite code</string>
+    <string name="lbl_room_code">Invite code (like K7QM-2XRT-9PLC-WD4H)</string>
+    <string name="lng_room_bad_code">That doesn\'t look like an invite code.</string>
+    <string name="lng_room_finding">Finding the room…</string>
+    <string name="lbl_room_share">Share invite</string>
+    <string name="lng_room_online_ready">Invite code %s</string>
+    <string name="lng_room_online_waiting">Getting the invite ready… (needs internet)</string>
+    <string name="lng_room_member_info_online">Hosted by %s · over the internet</string>
+    <string name="lng_room_invite">Join my music room \"%1$s\" in Pulse!\n\nInvite code: %2$s\n\nOpen Pulse → Rooms → Join with invite code, or tap: %3$s</string>
     <string name="lng_room_added_by">Added by %s</string>
     <string name="lng_room_you">You</string>
     <string name="lbl_room_host">Host</string>

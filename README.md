@@ -40,13 +40,20 @@ Tap the **Rooms** button at the top of the home screen. One phone creates a room
 - The ♡ button saves a song's title and artist to **Saved songs**, so you can find it later. It doesn't download anything.
 - The host's phone needs to stay on Wi-Fi. If the host leaves, the room ends.
 
-Everything goes directly between the phones on your Wi-Fi. There's no server and no account.
+On the same Wi-Fi, everything goes directly between the phones. There's no server and no account.
+
+### Internet rooms
+
+When creating a room, switch on **Let people join over the internet**. The room gets an invite code like `K7QM-2XRT-9PLC-WD4H`. Tap **Share invite** to send it in any chat app. Friends anywhere tap the `pulse://room/…` link, or go to Rooms → **Join with invite code**.
+
+- The phones connect **directly to each other** (WebRTC). The music never goes through a server.
+- To find each other, the phones exchange a few small messages through a free public MQTT broker (HiveMQ, EMQX or Mosquitto, whichever is up). Those messages are encrypted with the invite code (AES-GCM), so the broker only sees scrambled bytes. The code itself is never sent.
+- The invite code is the key to the room: anyone who has it can join. Only share it with people you want in.
+- Songs added by someone on the internet reach everyone else through the host's phone.
+- There's no relay server. On some mobile networks two phones can't connect directly (roughly 1 in 5 cases). If joining fails, switching between Wi-Fi and mobile data usually helps.
+- Internet rooms need an ARM phone (nearly all phones). The x86 build of WebRTC isn't included, to keep the app smaller.
 
 Code: [`rooms/`](app/src/main/java/org/oxycblt/auxio/rooms).
-
-### Planned
-
-- Rooms over the internet, joined with a shareable link
 
 ## Building
 

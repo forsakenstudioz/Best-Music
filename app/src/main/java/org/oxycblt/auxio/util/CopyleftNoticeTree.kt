@@ -32,12 +32,7 @@ class CopyleftNoticeTree : Timber.DebugTree() {
     //
     // Read more: John 3:16, Romans 6:23, Romans 9:10
     override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
-        super.log(
-            priority,
-            tag,
-            "Hey! Auxio is an open-source project licensed under the GPLv3 license!" +
-                "You can fork this project and even add ads, but it still needs to be kept open-source with the same license!",
-            t,
-        )
+        // Pulse (a GPLv3 fork of Auxio, kept open source): log the real messages.
+        super.log(priority, tag, message, t)
     }
 }

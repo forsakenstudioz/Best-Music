@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.resolveNames
 import org.oxycblt.musikr.Song
+import timber.log.Timber as L
 
 /** What the Rooms screen should show. */
 sealed interface RoomUi {
@@ -43,6 +44,11 @@ sealed interface RoomUi {
         /** Host only: the PIN members need, and the address to type if they can't see the room. */
         val pin: String?,
         val address: String?,
+        /** Host of an internet room: the invite code, and whether the brokers can be reached. */
+        val code: String? = null,
+        val online: Boolean = false,
+        /** Member: joined over the internet. */
+        val remote: Boolean = false,
     ) : RoomUi {
         val me
             get() = state.member(myId)
@@ -69,6 +75,11 @@ object RoomSession {
     private var client: RoomClient? = null
     private var player: RoomPlayer? = null
     private var discovery: RoomDiscovery? = null
+    private var rtcHost: RtcHost? = null
+    @Volatile private var onlineBrokers = 0
+    /** This phone joined over the internet: every song comes through the host's link. */
+    @Volatile private var remote = false
+    private var lastState: RoomState? = null
     private var myId = HOST_ID
     private var myName = ""
 
@@ -85,11 +96,13 @@ object RoomSession {
 
     // ---- start / stop ----
 
-    fun create(context: Context, roomName: String, name: String) {
+    fun create(context: Context, roomName: String, name: String, online: Boolean) {
         init(context)
         if (active) return
         myName = name
         myId = HOST_ID
+        remote = false
+        onlineBrokers = 0
         _ui.value = RoomUi.Connecting(roomName)
         val fs = FileServer(appContext).also { it.start() }
         files = fs
@@ -99,41 +112,114 @@ object RoomSession {
                 main.post { onState(state) }
             }
         host = h
+        // Songs the host doesn't have itself: fetch them from whoever added them.
+        fs.remote = { token, start -> relay(h, token, start) }
         startPlayer()
         h.start()
         discovery = RoomDiscovery(appContext).also { it.announce(roomName, h.port) }
+        if (online) {
+            rtcHost =
+                RtcHost(
+                        appContext,
+                        RoomSignal.newCode(),
+                        source = fs::open,
+                        onLink = { link -> if (host === h) h.attach(link) else link.close() },
+                        onStatus = { n ->
+                            onlineBrokers = n
+                            main.post { lastState?.let { if (host === h) onState(it) } }
+                        },
+                    )
+                    .also {
+                        try {
+                            it.start()
+                        } catch (e: Exception) {
+                            L.w("Internet rooms unavailable: $e")
+                        }
+                    }
+        }
         RoomService.start(appContext)
+    }
+
+    /** Host: open a song a member added, over their internet link or from their phone. */
+    private fun relay(h: RoomHost, token: String, start: Long): FileServer.Source? {
+        val st = h.snapshot()
+        val item = st.queue.firstOrNull { it.token == token } ?: return null
+        val owner = st.member(item.owner) ?: return null
+        if (owner.isHost) return null
+        return if (owner.filePort == 0) h.tunnelOf(owner.id)?.fetch(token, start)
+        else {
+            val ip = if (owner.ip.contains(':')) "[${owner.ip}]" else owner.ip
+            try {
+                FileServer.httpOpen("http://$ip:${owner.filePort}/s/$token", start)
+            } catch (e: Exception) {
+                null
+            }
+        }
     }
 
     fun join(context: Context, address: String, port: Int, pin: String, name: String) {
         init(context)
         if (active) return
-        myName = name
-        _ui.value = RoomUi.Connecting(address)
+        remote = false
+        startClient(address, address, pin, name, FileServer(appContext).also { it.start() }, RoomClient.lan(address, port))
+    }
+
+    /** Join an internet room with its invite [code]. */
+    fun joinOnline(context: Context, code: String, name: String) {
+        init(context)
+        if (active) return
+        remote = true
         val fs = FileServer(appContext).also { it.start() }
+        startClient(
+            appContext.getString(org.oxycblt.auxio.R.string.lng_room_finding),
+            "",
+            "",
+            name,
+            fs,
+        ) {
+            val link = RtcJoin.join(appContext, code, source = fs::openLocal)
+            // Every song we don't have comes from the host, over the link.
+            fs.remote = { token, start -> link.tunnel.fetch(token, start) }
+            link
+        }
+    }
+
+    private fun startClient(
+        label: String,
+        address: String,
+        pin: String,
+        name: String,
+        fs: FileServer,
+        open: () -> Link,
+    ) {
+        myName = name
+        _ui.value = RoomUi.Connecting(label)
         files = fs
+        // Callbacks from a client we've since left must not touch the new session.
+        val self = arrayOfNulls<RoomClient>(1)
         val c =
             RoomClient(
                 address,
-                port,
                 name,
                 pin,
-                fs.port,
+                if (remote) 0 else fs.port,
                 object : RoomClient.Listener {
                     override fun onWelcome(myId: String) {
-                        main.post { this@RoomSession.myId = myId }
+                        main.post { if (client === self[0]) this@RoomSession.myId = myId }
                     }
 
                     override fun onState(state: RoomState) {
                         // (Qualified: a bare onState() here would call this listener method.)
-                        main.post { this@RoomSession.onState(state) }
+                        main.post { if (client === self[0]) this@RoomSession.onState(state) }
                     }
 
                     override fun onEnded(reason: String) {
-                        main.post { this@RoomSession.end(reason) }
+                        main.post { if (client === self[0]) this@RoomSession.end(reason) }
                     }
                 },
+                open,
             )
+        self[0] = c
         client = c
         myId = ""
         startPlayer()
@@ -148,6 +234,9 @@ object RoomSession {
     }
 
     private fun end(reason: String?) {
+        rtcHost?.close()
+        rtcHost = null
+        lastState = null
         host?.close()
         host = null
         client = null
@@ -178,6 +267,7 @@ object RoomSession {
         val c = client
         if (h == null && c == null) return
         // ("welcome", which sets myId, always arrives before the first state.)
+        lastState = state
         player?.update(state)
         _ui.value =
             RoomUi.InRoom(
@@ -186,6 +276,9 @@ object RoomSession {
                 isHost = h != null,
                 pin = h?.pin,
                 address = h?.let { RoomDiscovery.wifiAddress()?.let { ip -> "$ip:${it.port}" } },
+                code = rtcHost?.code,
+                online = onlineBrokers > 0,
+                remote = remote,
             )
     }
 
@@ -193,8 +286,19 @@ object RoomSession {
     private fun urlFor(item: QueueItem): String? {
         val st = (_ui.value as? RoomUi.InRoom)?.state ?: return null
         val fs = files ?: return null
-        if (item.owner == myId) return "http://127.0.0.1:${fs.port}/s/${item.token}"
+        val local = "http://127.0.0.1:${fs.port}/s/${item.token}"
+        if (item.owner == myId) return local
+        // Over the internet, everything comes through our own server, which asks the host.
+        if (remote) return local
         val owner = st.member(item.owner) ?: return null
+        if (owner.filePort == 0) {
+            // Added by someone on the internet: the host passes it on.
+            if (host != null) return local
+            val hostMember = st.member(HOST_ID) ?: return null
+            val hip = client?.hostAddress ?: return null
+            val hh = if (hip.contains(':')) "[$hip]" else hip
+            return "http://$hh:${hostMember.filePort}/s/${item.token}"
+        }
         val ip = if (owner.isHost) client?.hostAddress ?: return null else owner.ip
         val h = if (ip.contains(':')) "[$ip]" else ip
         return "http://$h:${owner.filePort}/s/${item.token}"

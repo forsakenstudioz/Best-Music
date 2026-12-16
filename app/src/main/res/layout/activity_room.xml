@@ -77,6 +77,14 @@
                 android:orientation="vertical" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/room_join_code"
+                style="?attr/materialButtonTonalStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_medium"
+                android:text="@string/lbl_room_join_code" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/room_join_address"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="match_parent"
@@ -111,6 +119,17 @@
             android:paddingStart="@dimen/spacing_medium"
             android:paddingEnd="@dimen/spacing_medium"
             android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/room_share"
+            style="?attr/materialButtonTonalStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_medium"
+            android:layout_marginTop="@dimen/spacing_small"
+            android:text="@string/lbl_room_share"
+            android:visibility="gone"
+            app:icon="@drawable/ic_share_24" />
 
         <com.google.android.material.card.MaterialCardView
             style="?attr/materialCardViewFilledStyle"

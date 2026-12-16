@@ -47,7 +47,7 @@ class RoomHost(
             roomName = roomName,
             members = listOf(Member(HOST_ID, hostName, "", hostFilePort, Perms.ALL)),
         )
-    private val conns = ConcurrentHashMap<String, Connection>()
+    private val conns = ConcurrentHashMap<String, Link>()
     private var server: ServerSocket? = null
     private val ticker = Executors.newSingleThreadScheduledExecutor()
     private var nextMember = 1
@@ -98,10 +98,18 @@ class RoomHost(
 
     // ---- members ----
 
-    private fun admit(conn: Connection) {
+    /** A phone reached us over the internet ([RtcHost]); treat it like any other member. */
+    fun attach(link: Link) {
+        thread(name = "room-member", isDaemon = true) { admit(link) }
+    }
+
+    /** The internet link that carries [memberId]'s songs, if they joined over the internet. */
+    fun tunnelOf(memberId: String): FileTunnel? = conns[memberId]?.tunnel
+
+    private fun admit(conn: Link) {
         val id: String
         try {
-            conn.socket.soTimeout = 10_000
+            conn.setReadTimeout(10_000)
             val hello = conn.read()
             if (hello == null || hello.optString("t") != "hello") {
                 conn.close()
@@ -111,11 +119,11 @@ class RoomHost(
                 conn.sendAndClose(reject("This room needs a newer or older version of Pulse."))
                 return
             }
-            if (hello.optString("pin") != pin) {
+            if (!conn.trusted && hello.optString("pin") != pin) {
                 conn.sendAndClose(reject("Wrong room PIN."))
                 return
             }
-            val ip = conn.socket.inetAddress.hostAddress ?: ""
+            val ip = conn.remoteIp
             val name = hello.optString("name").take(40).ifBlank { "Guest" }
             synchronized(lock) {
                 id = "m${nextMember++}"
@@ -130,7 +138,7 @@ class RoomHost(
             publish()
             L.d("Member $id ($name) joined from $ip")
             // Members ping every couple of seconds, so a long silence means they're gone.
-            conn.socket.soTimeout = 20_000
+            conn.setReadTimeout(20_000)
         } catch (e: Exception) {
             conn.close()
             return
@@ -150,7 +158,7 @@ class RoomHost(
 
     private fun reject(reason: String) = JSONObject().put("t", "reject").put("reason", reason)
 
-    private fun handle(id: String, conn: Connection, msg: JSONObject) {
+    private fun handle(id: String, conn: Link, msg: JSONObject) {
         when (msg.optString("t")) {
             "ping" ->
                 conn.send(JSONObject().put("t", "pong").put("c", msg.optLong("c")).put("h", now()))

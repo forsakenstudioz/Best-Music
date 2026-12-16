@@ -28,13 +28,31 @@ import timber.log.Timber as L
 
 /** This phone's link to a room hosted on another phone. */
 class RoomClient(
+    /** The host's Wi-Fi address, or "" for an internet room. */
     val hostAddress: String,
-    private val port: Int,
     private val name: String,
     private val pin: String,
+    /** 0 for internet rooms: our songs then travel over the link instead. */
     private val filePort: Int,
     private val listener: Listener,
+    /** Opens the link to the host (blocking). */
+    private val open: () -> Link,
 ) {
+    companion object {
+        /** Opens a Wi-Fi link. */
+        fun lan(address: String, port: Int): () -> Link = {
+            val socket = Socket()
+            try {
+                socket.connect(InetSocketAddress(address, port), 6000)
+            } catch (e: Exception) {
+                socket.close()
+                throw RoomJoinException("Couldn't reach the room. Are you on the same Wi-Fi?")
+            }
+            socket.tcpNoDelay = true
+            Connection(socket)
+        }
+    }
+
     interface Listener {
         fun onWelcome(myId: String)
 
@@ -44,7 +62,7 @@ class RoomClient(
         fun onEnded(reason: String)
     }
 
-    private var conn: Connection? = null
+    @Volatile private var conn: Link? = null
 
     @Volatile private var leaving = false
 
@@ -60,13 +78,14 @@ class RoomClient(
 
     fun connect() {
         thread(name = "room-client", isDaemon = true) {
-            val c: Connection
+            val c: Link
             try {
-                val socket = Socket()
-                socket.connect(InetSocketAddress(hostAddress, port), 6000)
-                socket.tcpNoDelay = true
-                socket.soTimeout = 20_000
-                c = Connection(socket)
+                c = open()
+                if (leaving) {
+                    c.close()
+                    return@thread
+                }
+                c.setReadTimeout(20_000)
                 conn = c
                 c.send(
                     JSONObject()
@@ -78,7 +97,11 @@ class RoomClient(
                 )
             } catch (e: Exception) {
                 L.d("Could not reach room: $e")
-                listener.onEnded("Couldn't reach the room. Are you on the same Wi-Fi?")
+                if (!leaving) {
+                    listener.onEnded(
+                        (e as? RoomJoinException)?.message ?: "Couldn't reach the room."
+                    )
+                }
                 return@thread
             }
             startPinging(c)
@@ -112,7 +135,7 @@ class RoomClient(
         }
     }
 
-    private fun startPinging(c: Connection) {
+    private fun startPinging(c: Link) {
         thread(name = "room-ping", isDaemon = true) {
             var sent = 0
             while (!c.closed) {
@@ -127,7 +150,7 @@ class RoomClient(
     private fun onPong(sentAt: Long, hostTime: Long) {
         val now = SystemClock.elapsedRealtime()
         val rtt = now - sentAt
-        if (rtt < 0 || rtt > 5000) return
+        if (rtt < 0 || rtt > 8000) return
         synchronized(samples) {
             samples.addLast(Sample(rtt, hostTime + rtt / 2 - now))
             while (samples.size > 12) samples.removeFirst()
