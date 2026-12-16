@@ -1,10 +1,10 @@
-# Pulse
+# Iniya Isai
 
 **An offline music player for Android with Smart shuffle**, so the next song fits the last one, a bit like YouTube's suggestions, but entirely on your phone.
 
-Pulse is a fork of **[Auxio](https://github.com/OxygenCobalt/Auxio)** by Alexander Capehart (OxygenCobalt) and contributors. Almost all of Pulse is their work: the library, the tag reading, the playback engine and the interface. Pulse adds Smart shuffle on top. Like Auxio, Pulse is licensed under the **GNU GPL v3.0** (see [`LICENSE`](LICENSE)). Auxio's original README is kept in [`README.auxio.md`](README.auxio.md).
+Iniya Isai is a fork of **[Auxio](https://github.com/OxygenCobalt/Auxio)** by Alexander Capehart (OxygenCobalt) and contributors. Almost all of Iniya Isai is their work: the library, the tag reading, the playback engine and the interface. Iniya Isai (Tamil for "sweet music") adds Smart shuffle and Rooms on top. Like Auxio, Iniya Isai is licensed under the **GNU GPL v3.0** (see [`LICENSE`](LICENSE)). Auxio's original README is kept in [`README.auxio.md`](README.auxio.md).
 
-> Pulse is not affiliated with or endorsed by the Auxio project. Please report Pulse bugs here, not to Auxio.
+> Iniya Isai is not affiliated with or endorsed by the Auxio project. Please report Iniya Isai bugs here, not to Auxio.
 
 ## Smart shuffle
 
@@ -65,10 +65,10 @@ cd Best-Music
 ./gradlew :app:assembleDebug        # Windows: gradlew.bat :app:assembleDebug
 ```
 
-The debug APK installs as **Pulse Debug** (`dev.bestmusic.pulse.debug`), next to the official Auxio if you have it.
+The debug APK installs as **Iniya Isai Debug** (`dev.bestmusic.pulse.debug`), next to the official Auxio if you have it.
 
 ## Credits
 
-- [Auxio](https://github.com/OxygenCobalt/Auxio): the app Pulse is built on, GPL-3.0
+- [Auxio](https://github.com/OxygenCobalt/Auxio): the app Iniya Isai is built on, GPL-3.0
 - [Media3 / ExoPlayer](https://github.com/androidx/media): playback, Apache-2.0
 - [TagLib](https://taglib.org/): tag reading, LGPL-2.1 / MPL-1.1

@@ -207,7 +207,7 @@
     <!-- As in music library -->
     <string name="lng_search_library">Search your library…</string>
     <string name="lng_tasker_start">
-        Starts Pulse using the previously saved state. If no saved state is available, all songs will be shuffled. Playback will start immediately.
+        Starts Iniya Isai using the previously saved state. If no saved state is available, all songs will be shuffled. Playback will start immediately.
         \n\nWARNING: Be careful controlling this service, if you close it and then try to use it again, you will probably crash the app.
     </string>
     <string name="lng_empty_songs">Your songs will show up here.</string>
@@ -292,7 +292,7 @@
     <string name="lng_room_online_ready">Invite code %s</string>
     <string name="lng_room_online_waiting">Getting the invite ready… (needs internet)</string>
     <string name="lng_room_member_info_online">Hosted by %s · over the internet</string>
-    <string name="lng_room_invite">Join my music room \"%1$s\" in Pulse!\n\nInvite code: %2$s\n\nOpen Pulse → Rooms → Join with invite code, or tap: %3$s</string>
+    <string name="lng_room_invite">Join my music room \"%1$s\" in Iniya Isai!\n\nInvite code: %2$s\n\nOpen Iniya Isai → Rooms → Join with invite code, or tap: %3$s</string>
     <string name="lng_room_added_by">Added by %s</string>
     <string name="lng_room_you">You</string>
     <string name="lbl_room_host">Host</string>
@@ -428,7 +428,7 @@
     <string name="desc_add_folder">Add folder</string>
     <string name="desc_music_location_delete">Remove folder</string>
 
-    <string name="desc_auxio_icon">Pulse icon</string>
+    <string name="desc_auxio_icon">Iniya Isai icon</string>
     <string name="desc_no_cover">Album cover</string>
     <string name="desc_album_cover">Album cover for %s</string>
     <string name="desc_artist_image">Artist image for %s</string>
