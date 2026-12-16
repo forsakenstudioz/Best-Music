@@ -99,6 +99,8 @@ class ExoPlaybackStateHolder(
     private var lastEnjoyed: Song? = null
     /** Manual queue edits (play next, add, move, remove) since the last shuffle. */
     private var queueEdited = false
+    /** True while the app itself moves between songs (new queue, restore): don't learn from it. */
+    private var settingUp = false
 
     /** A shuffle order for [songs], smart if enabled and ready, otherwise random. */
     private fun shuffleOrderFor(songs: List<Song>, startIndex: Int): BetterShuffleOrder {
@@ -277,7 +279,13 @@ class ExoPlaybackStateHolder(
             player.setShuffleOrder(shuffleOrderFor(command.queue, startIndex ?: -1))
         }
         val target = startIndex ?: player.currentTimeline.getFirstWindowIndex(command.shuffled)
-        player.seekTo(target, C.TIME_UNSET)
+        // Jumping to the start song is setup, not the user skipping the first item.
+        settingUp = true
+        try {
+            player.seekTo(target, C.TIME_UNSET)
+        } finally {
+            settingUp = false
+        }
         player.prepare()
         player.play()
         playbackManager.ack(this, StateAck.NewPlayback)
@@ -448,7 +456,12 @@ class ExoPlaybackStateHolder(
             } else {
                 player.shuffleModeEnabled = false
             }
-            player.seekTo(rawQueue.heapIndex, C.TIME_UNSET)
+            settingUp = true
+            try {
+                player.seekTo(rawQueue.heapIndex, C.TIME_UNSET)
+            } finally {
+                settingUp = false
+            }
             player.prepare()
             player.pause()
             sendNewPlaybackEvent = true
@@ -544,6 +557,7 @@ class ExoPlaybackStateHolder(
         reason: Int,
     ) {
         super.onPositionDiscontinuity(oldPosition, newPosition, reason)
+        if (settingUp) return
         val oldIndex = oldPosition.mediaItemIndex
         val newIndex = newPosition.mediaItemIndex
         if (oldIndex == newIndex) return // seek within a song, or repeat-one
