@@ -45,6 +45,7 @@ import org.oxycblt.auxio.music.resolveNames
 import org.oxycblt.auxio.playback.queue.QueueViewModel
 import org.oxycblt.auxio.playback.state.RepeatMode
 import org.oxycblt.auxio.playback.ui.StyledSeekBar
+import org.oxycblt.auxio.playback.ui.VolumeController
 import org.oxycblt.auxio.playback.ui.stepper.Direction
 import org.oxycblt.auxio.playback.ui.stepper.StepperOverlay
 import org.oxycblt.auxio.playback.ui.swiper.CarouselTransformer
@@ -83,6 +84,7 @@ class PlaybackPanelFragment :
     private var equalizerLauncher: ActivityResultLauncher<Intent>? = null
     private var userAwarePagerCallback: UserAwarePagerCallback? = null
     private var currentPagerPosition = 0
+    private var volumeController: VolumeController? = null
 
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentPlaybackPanelBinding.inflate(inflater)
@@ -172,6 +174,17 @@ class PlaybackPanelFragment :
             }
         }
 
+        // Pulse: in-app volume row (only in layouts tall enough to show it)
+        val volumeSlider = binding.playbackVolumeSlider
+        val volumeMute = binding.playbackVolumeMute
+        val volumeUp = binding.playbackVolumeUp
+        if (volumeSlider != null && volumeMute != null && volumeUp != null) {
+            volumeController =
+                VolumeController(requireContext(), volumeSlider, volumeMute, volumeUp).also {
+                    it.attach()
+                }
+        }
+
         // --- VIEWMODEL SETUP --
         collectImmediately(playbackModel.song, ::updateSong)
         collectImmediately(playbackModel.parent, ::updateParent)
@@ -219,6 +232,8 @@ class PlaybackPanelFragment :
 
     override fun onDestroyBinding(binding: FragmentPlaybackPanelBinding) {
         equalizerLauncher = null
+        volumeController?.release()
+        volumeController = null
         binding.playbackRepeat.clearPendingIcon()
         binding.playbackSong.isSelected = false
         binding.playbackArtist.isSelected = false

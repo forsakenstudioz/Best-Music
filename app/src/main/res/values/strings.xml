@@ -259,6 +259,9 @@
     <string name="set_play_song_by_itself">Play song by itself</string>
     <string name="set_keep_shuffle">Remember shuffle</string>
     <string name="set_keep_shuffle_desc">Keep shuffle on when playing a new song</string>
+    <string name="desc_volume">Volume</string>
+    <string name="desc_volume_mute">Mute or unmute</string>
+    <string name="desc_volume_up">Volume up</string>
     <string name="set_smart_shuffle">Smart shuffle</string>
     <string name="set_smart_shuffle_desc">Pick each next song to fit the last one and what you like. Learns from your plays and skips, on this device only</string>
     <string name="set_task_exit">Always exit on close</string>
