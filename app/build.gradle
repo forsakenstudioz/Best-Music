@@ -8,6 +8,10 @@ plugins {
     id "com.google.devtools.ksp"
 }
 
+def releaseKey = new Properties()
+def releaseKeyFile = file(System.getenv('RELEASE_KEY_PROPERTIES') ?: '../../release-keys/keystore.properties')
+if (releaseKeyFile.exists()) releaseKeyFile.withInputStream { releaseKey.load(it) }
+
 android {
     // Auxio implicitly depends on the native modules, explicitly specify it
     // here so the libraries are still stripped.
@@ -16,7 +20,8 @@ android {
 
     defaultConfig {
         applicationId "dev.bestmusic.pulse"
-        versionName "4.1.5"
+        // Iniya Isai 1.0 is based on Auxio 4.1.5
+        versionName "1.0"
         versionCode 75
 
         minSdk min_sdk
@@ -40,6 +45,17 @@ android {
         }
     }
 
+    signingConfigs {
+        if (releaseKey['storeFile']) {
+            release {
+                storeFile file(releaseKey['storeFile'])
+                storePassword releaseKey['storePassword']
+                keyAlias releaseKey['keyAlias']
+                keyPassword releaseKey['keyPassword']
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
@@ -47,6 +63,9 @@ android {
         }
 
         release {
+            // Iniya Isai: signed with the key from ../../release-keys (or RELEASE_KEY_PROPERTIES
+            // on GitHub). Without it, release builds are unsigned.
+            if (releaseKey['storeFile']) signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"

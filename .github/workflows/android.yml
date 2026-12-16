@@ -3,6 +3,8 @@ name: Build Iniya Isai
 on:
   push:
     branches: [main]
+    # Pushing a tag like v1.0 builds a signed release APK and publishes it.
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -36,3 +38,51 @@ jobs:
         with:
           name: IniyaIsai-debug
           path: app/build/outputs/apk/debug/*.apk
+
+  release:
+    # Only for version tags. The signing key comes from the repo's encrypted secrets.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Install ninja-build
+        run: sudo apt-get install -y ninja-build
+      - name: Clone repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+          cache: gradle
+      - name: Install NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Set up signing key
+        env:
+          RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
+          RELEASE_PASSWORD: ${{ secrets.RELEASE_PASSWORD }}
+        run: |
+          echo "$RELEASE_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$RELEASE_PASSWORD"
+            echo "keyAlias=release"
+            echo "keyPassword=$RELEASE_PASSWORD"
+          } > "$RUNNER_TEMP/keystore.properties"
+          echo "RELEASE_KEY_PROPERTIES=$RUNNER_TEMP/keystore.properties" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --console=plain
+          cp app/build/outputs/apk/release/app-release.apk "IniyaIsai-${GITHUB_REF_NAME}.apk"
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: IniyaIsai-*.apk
+          body_path: .github/release-notes.md

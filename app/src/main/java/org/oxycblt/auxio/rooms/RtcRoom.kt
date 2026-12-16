@@ -420,7 +420,7 @@ class RtcHost(
             self[0] = mqtt
             mqtt.onLost = { gone.countDown() }
             try {
-                mqtt.connect()
+                mqtt.connect(15_000)
                 mqtt.subscribe(signal.hostTopic)
                 brokers += mqtt
                 onStatus(brokers.size)
@@ -476,31 +476,46 @@ object RtcJoin {
         val answers = LinkedBlockingQueue<String>()
         val (link, offer) = RtcLink.offer(context, source)
         val sealed = signal.seal(JSONObject().put("t", "offer").put("from", peerId).put("sdp", offer))
-        val used = mutableListOf<MiniMqtt>()
+        val used = CopyOnWriteArrayList<MiniMqtt>()
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         try {
-            var reachedAny = false
-            var answer: String? = null
+            // Free brokers are sometimes slow, and the host may be listening on only some of
+            // them, so ask on all of them at once. The host answers once per phone.
+            val tried = CountDownLatch(MiniMqtt.BROKERS.size)
+            val reached = java.util.concurrent.atomic.AtomicInteger()
             for (b in MiniMqtt.BROKERS) {
-                val mqtt =
-                    MiniMqtt(b) { _, payload ->
-                        val m = signal.open(payload)
-                        if (m?.optString("t") == "answer") answers.offer(m.optString("sdp"))
+                thread(name = "room-join-signal", isDaemon = true) {
+                    val mqtt =
+                        MiniMqtt(b) { _, payload ->
+                            val m = signal.open(payload)
+                            if (m?.optString("t") == "answer") answers.offer(m.optString("sdp"))
+                        }
+                    try {
+                        mqtt.connect(15_000)
+                        used += mqtt
+                        if (finished.get()) {
+                            mqtt.close()
+                            return@thread
+                        }
+                        reached.incrementAndGet()
+                        mqtt.subscribe(signal.peerTopic(peerId))
+                        Thread.sleep(300) // let the subscription land before the host can answer
+                        mqtt.publish(signal.hostTopic, sealed)
+                    } catch (e: Exception) {
+                        L.d("Broker ${b.host} unavailable: $e")
+                        mqtt.close()
+                    } finally {
+                        tried.countDown()
                     }
-                try {
-                    mqtt.connect()
-                } catch (e: Exception) {
-                    L.d("Broker ${b.host} unavailable: $e")
-                    continue
                 }
-                reachedAny = true
-                used += mqtt
-                mqtt.subscribe(signal.peerTopic(peerId))
-                Thread.sleep(300) // let the subscription land before the host can answer
-                mqtt.publish(signal.hostTopic, sealed)
-                answer = answers.poll(12, TimeUnit.SECONDS)
-                if (answer != null) break
             }
-            if (!reachedAny) {
+            var answer = answers.poll(25, TimeUnit.SECONDS)
+            if (answer == null) {
+                tried.await(5, TimeUnit.SECONDS)
+                answer = answers.poll(5, TimeUnit.SECONDS)
+            }
+            val reachedAny = reached.get() > 0
+            if (answer == null && !reachedAny) {
                 throw RoomJoinException("Couldn't reach the internet. Check your connection and try again.")
             }
             if (answer == null) {
@@ -520,6 +535,7 @@ object RtcJoin {
             link.close()
             throw e
         } finally {
+            finished.set(true)
             used.forEach { it.close() }
         }
     }

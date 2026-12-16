@@ -6,6 +6,10 @@ Iniya Isai is a fork of **[Auxio](https://github.com/OxygenCobalt/Auxio)** by Al
 
 > Iniya Isai is not affiliated with or endorsed by the Auxio project. Please report Iniya Isai bugs here, not to Auxio.
 
+## Download
+
+Get **`IniyaIsai-v….apk`** from the **[latest release](https://github.com/forsakenstudioz/Best-Music/releases/latest)**. Open it on your phone and allow "Install unknown apps" when Android asks. Needs Android 7 or newer. Iniya Isai installs separately from Auxio, so you can keep both.
+
 ## Smart shuffle
 
 Normal shuffle picks songs completely at random. Smart shuffle (Settings → Personalize → **Smart shuffle**, on by default) picks each next song by weighted chance, so the queue flows:
