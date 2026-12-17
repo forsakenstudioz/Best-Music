@@ -42,6 +42,7 @@ import org.oxycblt.auxio.IntegerTable
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.image.BitmapProvider
 import org.oxycblt.auxio.image.ImageSettings
+import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.resolveNames
 import org.oxycblt.auxio.music.service.MediaSessionUID
@@ -70,7 +71,9 @@ private constructor(
     private val bitmapProvider: BitmapProvider,
     private val imageSettings: ImageSettings,
     private val mediaSessionInterface: MediaSessionInterface,
-) : PlaybackStateManager.Listener, ImageSettings.Listener {
+    private val musicRepository: MusicRepository,
+    private val likedSongs: LikedSongs,
+) : PlaybackStateManager.Listener, ImageSettings.Listener, MusicRepository.UpdateListener {
 
     class Factory
     @Inject
@@ -79,6 +82,8 @@ private constructor(
         private val bitmapProvider: BitmapProvider,
         private val imageSettings: ImageSettings,
         private val mediaSessionInterface: MediaSessionInterface,
+        private val musicRepository: MusicRepository,
+        private val likedSongs: LikedSongs,
     ) {
         fun create(context: Context, foregroundListener: ForegroundListener) =
             MediaSessionHolder(
@@ -88,6 +93,8 @@ private constructor(
                 bitmapProvider,
                 imageSettings,
                 mediaSessionInterface,
+                musicRepository,
+                likedSongs,
             )
     }
 
@@ -102,6 +109,7 @@ private constructor(
     fun attach() {
         playbackManager.addListener(this)
         imageSettings.registerListener(this)
+        musicRepository.addUpdateListener(this)
         mediaSession.apply {
             isActive = true
             setQueueTitle(context.getString(R.string.lbl_queue))
@@ -120,6 +128,7 @@ private constructor(
         bitmapProvider.release()
         playbackManager.removeListener(this)
         imageSettings.unregisterListener(this)
+        musicRepository.removeUpdateListener(this)
         mediaSession.apply {
             isActive = false
             release()
@@ -141,8 +150,10 @@ private constructor(
             // Index changed, ensure playback state's index changes.
             QueueChange.Type.INDEX -> invalidateSessionState()
             // Song changed, ensure metadata changes.
-            QueueChange.Type.SONG ->
+            QueueChange.Type.SONG -> {
                 updateMediaMetadata(playbackManager.currentSong, playbackManager.parent)
+                invalidateSessionState()
+            }
         }
     }
 
@@ -195,6 +206,15 @@ private constructor(
     override fun onImageSettingsChanged() {
         // Need to reload the metadata cover.
         updateMediaMetadata(playbackManager.currentSong, playbackManager.parent)
+    }
+
+    // --- MUSIC OVERRIDES ---
+
+    override fun onMusicChanges(changes: MusicRepository.Changes) {
+        // Playlists changed (e.g. a song was liked): refresh the heart button.
+        if (changes.userLibrary) {
+            invalidateSessionState()
+        }
     }
 
     // --- MEDIASESSION OVERRIDES ---
@@ -337,17 +357,19 @@ private constructor(
                 // Active queue ID corresponds to the indices we populated prior, use them here.
                 .setActiveQueueItemId(playbackManager.index.toLong())
 
-        // Android 13+ relies on custom actions in the notification.
+        // Android 13+ relies on custom actions in the notification. The lock screen only shows
+        // the first two, so the like button comes first, then shuffle; repeat is the overflow.
 
-        // Add repeat action
-        val repeatAction =
+        // Add like action
+        val liked = likedSongs.isLiked(playbackManager.currentSong)
+        val likeAction =
             PlaybackStateCompat.CustomAction.Builder(
-                    PlaybackActions.ACTION_INC_REPEAT_MODE,
-                    context.getString(R.string.desc_change_repeat),
-                    playbackManager.repeatMode.icon,
+                    PlaybackActions.ACTION_TOGGLE_LIKE,
+                    context.getString(if (liked) R.string.desc_unlike else R.string.desc_like),
+                    if (liked) R.drawable.ic_favorite_24 else R.drawable.ic_favorite_border_24,
                 )
                 .build()
-        state.addCustomAction(repeatAction)
+        state.addCustomAction(likeAction)
 
         // Add shuffle action
         val shuffleAction =
@@ -362,6 +384,16 @@ private constructor(
                 )
                 .build()
         state.addCustomAction(shuffleAction)
+
+        // Add repeat action
+        val repeatAction =
+            PlaybackStateCompat.CustomAction.Builder(
+                    PlaybackActions.ACTION_INC_REPEAT_MODE,
+                    context.getString(R.string.desc_change_repeat),
+                    playbackManager.repeatMode.icon,
+                )
+                .build()
+        state.addCustomAction(repeatAction)
 
         mediaSession.setPlaybackState(state.build())
     }

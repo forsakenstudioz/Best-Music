@@ -21,8 +21,8 @@ android {
     defaultConfig {
         applicationId "dev.bestmusic.pulse"
         // Iniya Isai 1.0 is based on Auxio 4.1.5
-        versionName "1.0"
-        versionCode 75
+        versionName "1.1"
+        versionCode 76
 
         minSdk min_sdk
         // randomly flickers between deprecated and required depending on what mood my gradle is in

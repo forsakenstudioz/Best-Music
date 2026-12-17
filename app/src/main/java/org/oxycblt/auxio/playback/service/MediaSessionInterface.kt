@@ -54,6 +54,7 @@ constructor(
     private val playbackManager: PlaybackStateManager,
     private val commandFactory: PlaybackCommand.Factory,
     private val musicRepository: MusicRepository,
+    private val likedSongs: LikedSongs,
 ) : MediaSessionCompat.Callback() {
     private val jaroWinkler = JaroWinklerSimilarity()
 
@@ -186,6 +187,10 @@ constructor(
 
     override fun onCustomAction(action: String, extras: Bundle?) {
         super.onCustomAction(action, extras)
+        if (action == PlaybackActions.ACTION_TOGGLE_LIKE) {
+            playbackManager.currentSong?.let { likedSongs.toggle(it) }
+            return
+        }
         // Service already handles intents from the old notification actions, easier to
         // plug into that system.
         context.sendBroadcast(Intent(action))
