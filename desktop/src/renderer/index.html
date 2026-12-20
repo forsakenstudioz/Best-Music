@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'"
+    />
+    <title>Iniya Isai</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="titlebar">
+        <div class="tb-left">
+          <button id="nav-back" class="icon-btn" title="Back (Alt+Left)" aria-label="Back"></button>
+          <div class="brand"><span class="brand-mark"></span><span>Iniya Isai</span></div>
+        </div>
+        <div class="tb-search">
+          <input id="search" type="search" placeholder="Search songs, albums, artists…  (Ctrl+F)" spellcheck="false" />
+        </div>
+        <div class="tb-right"></div>
+      </header>
+      <nav id="sidebar"></nav>
+      <main id="content"></main>
+      <aside id="queue-panel" hidden></aside>
+      <footer id="bar"></footer>
+    </div>
+    <div id="nowplaying" hidden></div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
